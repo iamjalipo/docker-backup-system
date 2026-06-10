@@ -1,0 +1,14 @@
+# Exclude everything not needed in the build context
+# to prevent leaking secrets into the image layers
+rclone.conf
+*.md
+.git
+.gitignore
+.vscode
+.idea
+__pycache__
+*.pyc
+*.pyo
+/backups/
+docker-compose.yml
+LICENSE

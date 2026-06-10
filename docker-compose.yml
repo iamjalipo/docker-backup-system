@@ -1,0 +1,120 @@
+# ============================================================
+# docker-compose.yml — Docker Backup Utility
+# ============================================================
+# Centralized backup orchestrator for one or many projects.
+#
+# HOW TO USE:
+#   1. Copy this file alongside the Dockerfile and backup.py
+#   2. Duplicate a "backup-*" service block for each project
+#   3. Fill in your volume names (run: docker volume ls)
+#   4. Set your Google Drive folder path
+#   5. Run:  docker compose run --rm backup-myproject --all
+#
+# FINDING YOUR VOLUME NAMES:
+#   docker volume ls
+#   Compose prefixes them: <project-dir>_<volume-name>
+#   Example: project-alpha_db_data, myblog_wp_content
+#
+# FREQUENCY MODES:
+#   --all      (recommended) daily every run + weekly on Sundays + monthly on 1st
+#   --daily    daily backup only
+#   --weekly   weekly backup only
+#   --monthly  monthly backup only
+# ============================================================
+
+# ── Shared config (avoids repeating the same block) ────────
+x-backup-base: &backup-base
+  build:
+    context: .
+    dockerfile: Dockerfile
+    args:
+      # Match your host's docker group GID (run: getent group docker)
+      DOCKER_GID: "999"
+  security_opt:
+    - no-new-privileges:true
+  volumes:
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - ./rclone.conf:/config/rclone/rclone.conf:ro
+    - backup_store:/backups
+  restart: "no"
+
+services:
+
+  # ────────────────────────────────────────────────────────────
+  # PROJECT 1 — Duplicate & edit this block for each project
+  # ────────────────────────────────────────────────────────────
+  backup-myproject:
+    <<: *backup-base
+    container_name: backup_myproject
+    environment:
+      # Docker volume names to archive (comma-separated)
+      # Run `docker volume ls` to find them
+      VOLUMES_TO_BACKUP: "myproject_db_data"
+
+      # Containers to PAUSE during backup (comma-separated).
+      # ⚠️  LEAVE EMPTY for most projects! Pausing freezes the
+      # container (= website downtime). Only use this if you are
+      # backing up raw database files that need write-consistency
+      # (e.g. PostgreSQL data dir, MongoDB data dir).
+      # If your DB supports hot backups or you use pg_dump, skip this.
+      # CONTAINERS_TO_PAUSE: "myproject_db"
+
+      # rclone remote name (must match a [section] in rclone.conf)
+      RCLONE_REMOTE_NAME: "gdrive"
+
+      # Google Drive folder path
+      GDRIVE_FOLDER_PATH: "Backups/myproject"
+
+      # Prefix for archive filenames
+      PROJECT_NAME: "myproject"
+
+      # Optional: Webhook URL for failure notifications (Slack/Discord/etc)
+      # NOTIFY_WEBHOOK_URL: "https://hooks.slack.com/services/..."
+
+    # --all = daily every run, weekly on Sundays, monthly on the 1st
+    command: ["--all"]
+
+  # ────────────────────────────────────────────────────────────
+  # PROJECT 2 — Example: a WordPress site (uncomment to use)
+  # ────────────────────────────────────────────────────────────
+  # backup-blog:
+  #   <<: *backup-base
+  #   container_name: backup_blog
+  #   environment:
+  #     VOLUMES_TO_BACKUP: "blog_db_data,blog_wp_content"
+  #     # CONTAINERS_TO_PAUSE: "blog_mariadb"    # only if needed
+  #     RCLONE_REMOTE_NAME: "gdrive"
+  #     GDRIVE_FOLDER_PATH: "Backups/blog"
+  #     PROJECT_NAME: "blog"
+  #   command: ["--all"]
+
+  # ────────────────────────────────────────────────────────────
+  # PROJECT 3 — Example: a Node.js API (uncomment to use)
+  # ────────────────────────────────────────────────────────────
+  # backup-api:
+  #   <<: *backup-base
+  #   container_name: backup_api
+  #   environment:
+  #     VOLUMES_TO_BACKUP: "api_mongo_data"
+  #     # CONTAINERS_TO_PAUSE: "api_mongo"       # only if needed
+  #     RCLONE_REMOTE_NAME: "gdrive"
+  #     GDRIVE_FOLDER_PATH: "Backups/api"
+  #     PROJECT_NAME: "api"
+  #   command: ["--all"]
+
+  # ────────────────────────────────────────────────────────────
+  # NGINX PROXY — backup config & certs (uncomment to use)
+  # ────────────────────────────────────────────────────────────
+  # backup-nginx:
+  #   <<: *backup-base
+  #   container_name: backup_nginx
+  #   environment:
+  #     VOLUMES_TO_BACKUP: "nginx-proxy_conf,nginx-proxy_certs"
+  #     RCLONE_REMOTE_NAME: "gdrive"
+  #     GDRIVE_FOLDER_PATH: "Backups/nginx"
+  #     PROJECT_NAME: "nginx"
+  #   command: ["--all"]
+
+# Shared volume for all local backups
+volumes:
+  backup_store:
